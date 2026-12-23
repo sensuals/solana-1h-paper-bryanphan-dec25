@@ -37,6 +37,7 @@ MIN_NOTIONAL = 1_000_000
 
 closes = {s: [] for s in SYMBOLS}
 records = {}   # symbol -> {"entry": close at decision, "peak": float, "age": int, "pending": int}
+cooldown = {}  # symbol -> bars left before it may be rented again
 orders_sent = 0
 bar_count = 0
 
@@ -95,7 +96,13 @@ def on_batch(state, batch):
                            "max_slippage_bps": SLIPPAGE_BPS})
             selling.add(symbol)
             del records[symbol]
+            cooldown[symbol] = 3
             orders_sent += 1
+    for symbol in list(cooldown):
+        if symbol not in selling:
+            cooldown[symbol] -= 1
+            if cooldown[symbol] <= 0:
+                del cooldown[symbol]
 
     def try_buy(symbol, fraction):
         nonlocal reserved
@@ -117,7 +124,7 @@ def on_batch(state, batch):
     # Washout entries, deepest first.
     candidates = []
     for symbol in SYMBOLS:
-        if symbol in records or symbol in state.positions:
+        if symbol in records or symbol in state.positions or symbol in cooldown:
             continue
         r8 = ret(symbol, 8)
         r24 = ret(symbol, 24)
